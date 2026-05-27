@@ -1,0 +1,30 @@
+name: MDView
+options:
+  deploymentTarget:
+    macOS: "13.0"
+  bundleIdPrefix: com.mdview
+
+packages:
+  swift-markdown:
+    url: https://github.com/swiftlang/swift-markdown
+    from: "0.4.0"
+
+targets:
+  MDView:
+    type: application
+    platform: macOS
+    sources:
+      - Sources/MDView
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mdview.app
+        PRODUCT_NAME: MDView
+        MACOSX_DEPLOYMENT_TARGET: "13.0"
+        INFOPLIST_KEY_CFBundleDisplayName: "MD View"
+        INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.productivity"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSHighResolutionCapable: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - package: swift-markdown
+        product: Markdown
