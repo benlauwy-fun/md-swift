@@ -210,15 +210,14 @@ struct HTMLGenerator: MarkupWalker {
         "sub", "sup", "time", "tt", "u", "var",
     ]
 
-    private static func parseTag(_ raw: String) -> (name: String, isClosing: Bool, isSelfClosing: Bool)? {
+    private static func parseTag(_ raw: String) -> (name: String, isClosing: Bool)? {
         guard raw.hasPrefix("<"), raw.hasSuffix(">") else { return nil }
         var body = raw.dropFirst().dropLast()
         let isClosing = body.hasPrefix("/")
         if isClosing { body = body.dropFirst() }
-        let isSelfClosing = body.hasSuffix("/")
         let name = body.prefix { $0.isLetter || $0.isNumber || $0 == "-" }.lowercased()
         guard let first = name.first, first.isLetter else { return nil }
-        return (name, isClosing, isSelfClosing)
+        return (name, isClosing)
     }
 
     /// Raw inline HTML is emitted only for comments, void tags, and known tags whose
@@ -229,15 +228,13 @@ struct HTMLGenerator: MarkupWalker {
         if raw.hasPrefix("<!--") { return true }
         guard let tag = parseTag(raw) else { return false }
         if voidInlineTags.contains(tag.name) { return !tag.isClosing }
-        guard pairedInlineTags.contains(tag.name), !tag.isSelfClosing, let parent = inlineHTML.parent else {
-            return false
-        }
+        guard pairedInlineTags.contains(tag.name), let parent = inlineHTML.parent else { return false }
 
         var open: [(name: String, index: Int)] = []
         var matched = Set<Int>()
         for (index, child) in parent.children.enumerated() {
             guard let html = child as? InlineHTML, let t = parseTag(html.rawHTML),
-                  pairedInlineTags.contains(t.name), !t.isSelfClosing else { continue }
+                  pairedInlineTags.contains(t.name) else { continue }
             if !t.isClosing {
                 open.append((t.name, index))
             } else if let at = open.lastIndex(where: { $0.name == t.name }) {
