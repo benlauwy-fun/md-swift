@@ -152,7 +152,11 @@ struct HTMLGenerator: MarkupWalker {
     }
 
     mutating func visitInlineHTML(_ inlineHTML: InlineHTML) {
-        result += inlineHTML.rawHTML
+        if Self.shouldPassThrough(inlineHTML) {
+            result += inlineHTML.rawHTML
+        } else {
+            result += escapeHTML(inlineHTML.rawHTML)
+        }
     }
 
     mutating func visitStrikethrough(_ strikethrough: Strikethrough) {
@@ -194,6 +198,52 @@ struct HTMLGenerator: MarkupWalker {
         result += "<\(tag)>"
         descendInto(tableCell)
         result += "</\(tag)>"
+    }
+
+    // MARK: - Inline HTML
+
+    private static let voidInlineTags: Set<String> = ["br", "img", "wbr"]
+
+    private static let pairedInlineTags: Set<String> = [
+        "a", "abbr", "b", "bdi", "bdo", "cite", "code", "del", "dfn", "em", "font", "i", "ins",
+        "kbd", "mark", "q", "rp", "rt", "ruby", "s", "samp", "small", "span", "strike", "strong",
+        "sub", "sup", "time", "tt", "u", "var",
+    ]
+
+    private static func parseTag(_ raw: String) -> (name: String, isClosing: Bool)? {
+        guard raw.hasPrefix("<"), raw.hasSuffix(">") else { return nil }
+        var body = raw.dropFirst().dropLast()
+        let isClosing = body.hasPrefix("/")
+        if isClosing { body = body.dropFirst() }
+        let name = body.prefix { $0.isLetter || $0.isNumber || $0 == "-" }.lowercased()
+        guard let first = name.first, first.isLetter else { return nil }
+        return (name, isClosing)
+    }
+
+    /// Raw inline HTML is emitted only for comments, void tags, and known tags whose
+    /// opening and closing tags are both in the same parent; anything else (placeholders
+    /// such as `<field>`, or an unclosed `<code>`) is shown as literal text.
+    private static func shouldPassThrough(_ inlineHTML: InlineHTML) -> Bool {
+        let raw = inlineHTML.rawHTML
+        if raw.hasPrefix("<!--") { return true }
+        guard let tag = parseTag(raw) else { return false }
+        if voidInlineTags.contains(tag.name) { return !tag.isClosing }
+        guard pairedInlineTags.contains(tag.name), let parent = inlineHTML.parent else { return false }
+
+        var open: [(name: String, index: Int)] = []
+        var matched = Set<Int>()
+        for (index, child) in parent.children.enumerated() {
+            guard let html = child as? InlineHTML, let t = parseTag(html.rawHTML),
+                  pairedInlineTags.contains(t.name) else { continue }
+            if !t.isClosing {
+                open.append((t.name, index))
+            } else if let at = open.lastIndex(where: { $0.name == t.name }) {
+                matched.insert(open[at].index)
+                matched.insert(index)
+                open.removeSubrange(at...)
+            }
+        }
+        return matched.contains(inlineHTML.indexInParent)
     }
 
     // MARK: - Helpers
